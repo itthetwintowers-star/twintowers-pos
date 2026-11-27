@@ -48,9 +48,10 @@ button:active{transform:scale(.94);filter:brightness(.85)}button:disabled{opacit
 @media(max-width:800px){.grid{grid-template-columns:repeat(2,1fr)!important}}
 .item .im{background:#fff!important}
 </style></head><body>
-<div id="login"><img id="lg0" onerror="fixImg(this)" class="hide" style="max-height:90px;max-width:100%;margin:auto"><h1 id="sn0">🍜 POS</h1><input id="u" placeholder="ชื่อผู้ใช้"><input id="p" type="password" placeholder="รหัสผ่าน"><button class="p" onclick="doLogin()">เข้าสู่ระบบ</button><small id="le" style="color:var(--red)"></small></div>
+<div id="login"><img id="lg0" onerror="fixImg(this)" class="hide" style="max-height:90px;max-width:100%;margin:auto"><h1 id="sn0">🍜 POS</h1><input id="u" placeholder="ชื่อผู้ใช้"><input id="p" type="password" placeholder="รหัสผ่าน"><button class="p" onclick="doLogin()">เข้าสู่ระบบ</button><small id="le" style="color:var(--red)"></small><button class="g hide" id="offb" onclick="offlineStart()"></button></div>
 <div id="app" class="hide">
 <header><img id="lg" onerror="fixImg(this)" class="hide" style="height:34px;border-radius:6px"><b id="shop"></b><span id="who"></span><button data-t="sell" class="on">ขาย</button><button data-t="bills">บิล</button><button data-t="report" id="tr">รายงาน</button><button data-t="set" id="ts">ตั้งค่า</button><button id="shb" onclick="shiftDlg()">เปิดรอบขาย</button><button onclick="pwDlg()">🔑</button><button onclick="logout()">ออก</button></header>
+<div id="net" class="hide" style="background:#b45309;color:#fff;padding:6px 12px;text-align:center;font-size:14px"></div>
 <div id="sell" class="sell"><div class="menu"><input id="qs" placeholder="🔍 ค้นหาเมนู" style="margin-bottom:8px" oninput="q=this.value;render()"><div class="chips" id="chips"></div><div class="grid" id="grid"></div></div>
 <div class="cart"><div class="lines" id="lines"></div>
 <div class="m3" id="otb" style="grid-template-columns:1fr 1fr;margin-bottom:6px"><button class="g" data-o="dine" onclick="ot='dine';render()">🍽 ทานที่ร้าน</button><button class="g" data-o="take" onclick="ot='take';render()">🥡 กลับบ้าน</button></div>
@@ -73,8 +74,36 @@ let API_URL=(window.POS_CONFIG&&POS_CONFIG.API_URL)||ls.get('pos_api')||'';
 function rpc(fn,...a){
 if(GS)return new Promise((ok,no)=>GS.withSuccessHandler(ok).withFailureHandler(no)[fn](...a));
 if(!API_URL){const u=prompt('วางลิงก์ Web App ของสคริปต์ (ลงท้ายด้วย /exec)');if(u){API_URL=u.trim();ls.set('pos_api',API_URL)}}
-return fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,args:a})}).then(r=>r.json()).then(j=>{if(!j.ok)throw new Error(j.error);return j.data})}
+return fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,args:a})}).then(r=>r.json()).then(j=>{if(!j.ok)throw new Error(j.error);return j.data}).catch(e=>{if(e instanceof TypeError){const x=new Error('ไม่มีอินเทอร์เน็ต ใช้ฟังก์ชันนี้ไม่ได้ในโหมดออฟไลน์');x.net=true;throw x}throw e})}
 const api=(f,...a)=>{busy(1);return rpc(f,...a).then(r=>{busy(-1);return r},e=>{busy(-1);alert(e.message||e);throw e})};
+// ---- ออฟไลน์: เก็บบิลในเครื่องแล้วซิงก์ทีหลัง
+let QS=[];try{QS=JSON.parse(ls.get('pos_qs')||'[]')}catch(e){QS=[]}
+const saveQS=()=>{ls.set('pos_qs',JSON.stringify(QS));netBar()};
+const nowStr=()=>new Date(Date.now()+7*36e5).toISOString().slice(0,19).replace('T',' ');
+const devCode=(()=>{let c=ls.get('pos_dev');if(!c){c=Math.random().toString(36).slice(2,4).toUpperCase();ls.set('pos_dev',c)}return c})();
+function qState(){const d=nowStr().slice(0,10);try{const x=JSON.parse(ls.get('pos_q')||'{}');if(x.d===d)return x}catch(e){}return{d,n:0}}
+function noteQueue(n){n=Number(n);if(!n)return;const q=qState();if(n>q.n){q.n=n;ls.set('pos_q',JSON.stringify(q))}}
+function nextOffQueue(){const q=qState();q.n++;ls.set('pos_q',JSON.stringify(q));return q.n}
+function nextOffId(){const n=Number(ls.get('pos_offseq')||0)+1;ls.set('pos_offseq',n);return 'OFF-'+devCode+'-'+String(n).padStart(4,'0')}
+const isNet=e=>!!e&&(e.net||e.message==='timeout'||/หมดเวลา/.test(e.message||''));
+async function saveSaleSmart(s){s.cid=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():Date.now()+'-'+Math.random().toString(16).slice(2);busy(1);
+try{if(T==='offline'||!navigator.onLine)throw Object.assign(new Error('offline'),{net:true});
+const r=await Promise.race([rpc('saveSale',T,s),new Promise((_,no)=>setTimeout(()=>no(new Error('timeout')),12000))]);noteQueue(r.queue);return r}
+catch(e){if(!isNet(e)){alert(e.message||e);throw e}
+const r={id:nextOffId(),time:nowStr(),user:ME.name,queue:(s.method!=='free'&&s.items.some(i=>i.kind!=='coupon'))?nextOffQueue():''};
+QS.push(Object.assign({},s,r));saveQS();toast('ไม่มีเน็ต บันทึกบิลไว้ในเครื่องแล้ว');return r}
+finally{busy(-1)}}
+function netBar(){const b=$('net');if(!b)return;const off=!navigator.onLine||T==='offline';if(!QS.length&&!off){b.classList.add('hide');return}
+b.classList.remove('hide');b.innerHTML=(off?'⚠ ออฟไลน์ · ':'')+(QS.length?`มีบิลรอส่ง ${QS.length} รายการ <button class="g" style="padding:3px 10px;margin-left:6px" onclick="syncQueue(true)">ส่งตอนนี้</button>`:'ขายต่อได้ ข้อมูลจะส่งเมื่อมีอินเทอร์เน็ต')}
+let syncing=false;
+async function syncQueue(manual){if(syncing||!QS.length)return;if(!T||T==='offline'||!navigator.onLine){if(manual)alert('ต้องเข้าสู่ระบบ (ออกแล้วล็อกอินใหม่ขณะมีอินเทอร์เน็ต) จึงจะส่งบิลที่ค้างได้');return}
+syncing=true;try{const r=await rpc('syncSales',T,QS.slice(0,20)),done=new Set(r.cids);QS=QS.filter(x=>!done.has(x.cid));saveQS();toast('ส่งบิลที่ค้างแล้ว '+r.saved+' รายการ');if(QS.length)setTimeout(syncQueue,500)}
+catch(e){if(/หมดเวลา/.test(e.message||'')){const b=$('net');b.classList.remove('hide');b.innerHTML='⚠ ต้องเข้าสู่ระบบใหม่เพื่อส่งบิลที่ค้าง ('+QS.length+' รายการ) กดปุ่ม 🔑 ข้างๆ เพื่อออก แล้วล็อกอินใหม่'}else if(manual&&!(e&&e.net))alert(e.message||e)}
+finally{syncing=false}}
+addEventListener('online',()=>{netBar();syncQueue()});addEventListener('offline',netBar);setInterval(()=>syncQueue(),20000);
+function showOffBtn(){let c=null;try{c=JSON.parse(ls.get('pos_cache')||'null')}catch(e){}const b=$('offb');if(c&&c.me){b.textContent='ไม่มีอินเทอร์เน็ต? ใช้งานออฟไลน์ ('+c.me.name+')';b.classList.remove('hide')}}
+function offlineStart(){const c=JSON.parse(ls.get('pos_cache'));T='offline';ME={token:'offline',name:c.me.name,role:c.me.role};PR=c.PR;ST=c.ST;SH=c.SH;CR=false;LN={};HC=0;AR=[];RR=[];
+$('login').classList.add('hide');$('app').classList.remove('hide');$('who').textContent=ME.name;$('ts').classList.add('hide');$('tr').classList.add('hide');$('shop').textContent=ST.shopName||'POS';updShift();logos();render();netBar()}
 function logout(){T=null;ME=null;cart=[];bdText='';cat='ทั้งหมด';close_();$('app').classList.add('hide');$('login').classList.remove('hide');$('u').value='';$('p').value='';$('le').textContent='';
 ['tr','ts'].forEach(i=>$(i).classList.remove('hide'));document.querySelector('header button[data-t=sell]').click()}
 function img(u){u=String(u||'');const m=u.match(/\/d\/([\w-]+)|[?&]id=([\w-]+)/);return m&&u.includes('drive.google')?'https://lh3.googleusercontent.com/d/'+(m[1]||m[2])+'=w500-rp':u}
@@ -84,11 +113,11 @@ rpc('getImage',u).then(d=>{if(d){IC[u]=d;el.src=d}else el.style.visibility='hidd
 const im=(u,st)=>{if(!u)return'';const sv=ST.imgMode==='server'&&img(u)!==u;return `<img ${IC[u]?`src="${IC[u]}"`:sv?'data-s="1"':`src="${esc(img(u))}"`} data-u="${esc(u)}" ${sv?'':'onerror="fixImg(this)"'} style="${st}">`};
 function loadImgs(){document.querySelectorAll('img[data-s]').forEach(el=>{if(!el.getAttribute('src'))fixImg(el)})}
 async function doLogin(){try{const r=await api('login',$('u').value.trim(),$('p').value);T=r.token;ME=r;$('login').classList.add('hide');$('app').classList.remove('hide');$('who').textContent=r.name;
-if(r.role!=='admin')$('ts').classList.add('hide');await load();if(!CR)$('tr').classList.add('hide');render()}catch(e){$('le').textContent=e.message||e}}
-rpc('getPublic').then(r=>{ST=r;logos();if(r.shopName)$('sn0').textContent=r.shopName}).catch(()=>{});
+if(r.role!=='admin')$('ts').classList.add('hide');await load();if(!CR)$('tr').classList.add('hide');render();syncQueue();netBar()}catch(e){$('le').textContent=e.message||e;showOffBtn()}}
+showOffBtn();rpc('getPublic').then(r=>{ST=r;logos();if(r.shopName)$('sn0').textContent=r.shopName}).catch(()=>{});
 $('p').onkeydown=e=>{if(e.key==='Enter')doLogin()};
 function logos(){const u=img(ST.logoUrl);['lg','lg0'].forEach(i=>{$(i).classList.toggle('hide',!u);if(u){const e=$(i);e.dataset.u=ST.logoUrl;delete e.dataset.fx;e.style.visibility='';e.src=u}})}
-async function load(){const d=await api('getData',T);PR=d.products;ST=d.settings;SH=d.shift;LN=d.line||{};CR=d.canReport;HC=d.holds||0;BK=d.backup||{};AR=d.archived||[];RR=d.reportRoles||[];LON=d.lineOn;updShift();logos();$('shop').textContent=ST.shopName||'POS';document.documentElement.style.setProperty('--pw',(ST.paper==='80'?'72mm':'48mm'))}
+async function load(){const d=await api('getData',T);PR=d.products;ST=d.settings;SH=d.shift;LN=d.line||{};CR=d.canReport;HC=d.holds||0;BK=d.backup||{};AR=d.archived||[];RR=d.reportRoles||[];LON=d.lineOn;updShift();logos();$('shop').textContent=ST.shopName||'POS';document.documentElement.style.setProperty('--pw',(ST.paper==='80'?'72mm':'48mm'));try{ls.set('pos_cache',JSON.stringify({PR,ST,SH,me:{name:ME.name,role:ME.role}}))}catch(e){}}
 document.querySelectorAll('header button[data-t]').forEach(b=>b.onclick=()=>{document.querySelectorAll('header button[data-t]').forEach(x=>x.classList.toggle('on',x===b));['sell','bills','report','set'].forEach(i=>$(i).classList.toggle('hide',i!==b.dataset.t));if(b.dataset.t==='bills')showBills();if(b.dataset.t==='report')showReport();if(b.dataset.t==='set')showSet()});
 function modal(h){$('mb').innerHTML=h;$('md').classList.remove('hide')}function close_(){$('md').classList.add('hide')}
 // ---- sell
@@ -125,7 +154,7 @@ const r=$('rv');if(r){window.setRv=n=>{r.value=n;u()};const u=()=>$('chg').textC
 document.querySelectorAll('#pm button').forEach(b=>b.onclick=()=>{method=b.dataset.m;draw()});draw();
 $('ok').onclick=async()=>{let rec=t.total,chg=0;if(method==='cash'){rec=+$('rv').value;if(rec<t.total)return alert('รับเงินไม่พอ');chg=rec-t.total}
 $('ok').disabled=true;try{const items=cart.map(l=>({id:l.id,name:l.name,qty:l.qty,price:l.price,cost:l.cost,discount:l.disc,kind:l.kind,note:l.note||''}));
-const s={subtotal:t.sub,billDiscount:t.bd,total:t.total,method,received:rec,change:chg,items,orderType:ot};const r=await api('saveSale',T,s);
+const s={subtotal:t.sub,billDiscount:t.bd,total:t.total,method,received:rec,change:chg,items,orderType:ot};const r=await saveSaleSmart(s);
 const cc=cart.slice(),rc=receipt(s,r,cc),sl=slip(cc,r,s.orderType),tk=ticketList(cc,r.id,r.time);cart=[];bdText='';ot='dine';close_();render();printSet(rc,sl,tk)}catch(e){$('ok').disabled=false}}}
 const OT={dine:'ทานที่ร้าน',take:'กลับบ้าน'};
 const MN={cash:'เงินสด',qr:'QR',card:'บัตรเครดิต',free:'แจกฟรี'};
@@ -166,7 +195,7 @@ if(ST.printMode==='escpos'){printIntent(pg).catch(e=>alert('พิมพ์ไ�
 if(ST.printMode==='rawbt'){printRaw(pg).catch(e=>alert('พิมพ์ผ่าน RawBT ไม่สำเร็จ: '+(e.message||e)));return}
 if(ST.printMode==='off'){modal(`<div style="font:13px monospace;max-height:60vh;overflow:auto;border:1px dashed var(--line);padding:10px">${$('rc').innerHTML}</div><button class="p" onclick="close_()">ปิด</button><button class="g" onclick="window.print()">พิมพ์</button>`)}else window.print()}
 // ---- พิมพ์ตรงผ่าน RawBT (ไม่เปิดหน้าต่างเลือกเครื่องพิมพ์ ตัดกระดาษแยกทุกใบ)
-async function imgData(u){if(IC[u]&&IC[u].startsWith('data:'))return IC[u];const d=await rpc('getImage',u).catch(()=>null);if(d)IC[u]=d;return d}
+async function imgData(u){if(IC[u]&&IC[u].startsWith('data:'))return IC[u];const k='pos_img_'+u.slice(-40),c=ls.get(k);if(c){IC[u]=c;return c}const d=await rpc('getImage',u).catch(()=>null);if(d){IC[u]=d;if(u===ST.logoUrl&&d.length<900000)ls.set(k,d)}return d}
 async function raster(html,RW){const wrap=document.createElement('div');wrap.style.cssText='position:fixed;left:-9999px;top:0';const box=document.createElement('div');
 box.style.cssText=`box-sizing:border-box;padding:0 4px;width:${RW}px;font:${ST.printFont||12}px/1.35 sans-serif;color:#000;background:#fff`;
 box.innerHTML='<style>.row{display:flex;justify-content:space-between;gap:4px}hr{border:0;border-top:1px dashed #000;margin:6px 0}.tk{text-align:center;padding:4px 0}</style>'+html;wrap.appendChild(box);document.body.appendChild(wrap);
@@ -211,7 +240,7 @@ const cp=PR.filter(p=>p.kind==='coupon');if(!cp.length){alert('ยังไม�
 modal(`<h3 style="margin:0">แจกคูปองฟรี</h3><select id="fc">${cp.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select><input id="fq" type="number" inputmode="numeric" value="1" min="1"><input id="fn" placeholder="ชื่อผู้รับ / เหตุผล (จำเป็น)"><button class="p" id="fok">แจกและพิมพ์คูปอง</button><button class="g" onclick="close_()">ยกเลิก</button>`);
 $('fok').onclick=async()=>{const q=Math.floor(+$('fq').value),n=$('fn').value.trim();if(!(q>=1))return alert('ใส่จำนวน');if(!n)return alert('ใส่ชื่อผู้รับหรือเหตุผล');
 const p=PR.find(x=>x.id===$('fc').value),it=[{id:p.id,name:p.name,qty:q,price:0,cost:0,discount:0,kind:'coupon'}];
-const r=await api('saveSale',T,{subtotal:0,billDiscount:0,total:0,method:'free',received:0,change:0,items:it,note:n});close_();
+const r=await saveSaleSmart({subtotal:0,billDiscount:0,total:0,method:'free',received:0,change:0,items:it,note:n});close_();
 const pg=ticketList(it.map(x=>({...x,disc:0})),r.id,r.time,n);$('rc').innerHTML=pg.join('');setTimeout(()=>doPrint(pg),300);toast('แจกคูปองแล้ว')}}
 // ---- report
 const today=()=>new Date(Date.now()+7*36e5).toISOString().slice(0,10);
@@ -240,7 +269,7 @@ printSet(receipt(s,{id:s.id,time:s.time,user:s.user,queue:s.queue},it,true),slip
 async function voidBill(id){const v=prompt('เหตุผลที่ยกเลิกบิล '+id+' (จำเป็นต้องใส่)');if(v===null)return;if(!v.trim()){alert('ต้องใส่เหตุผลก่อนยกเลิกบิล');return}if(!confirm('ยืนยันยกเลิกบิล '+id+'?'))return;await api('voidSale',T,id,v.trim());toast('ยกเลิกบิลแล้ว');loadBills()}
 // ---- shift
 function updShift(){$('shb').textContent=SH?'● รอบเปิดอยู่ · ปิดรอบ':'เปิดรอบขาย';$('shb').className=SH?'open':'closed'}
-async function shiftDlg(){const o=await api('getShift',T);SH=o.open;updShift();
+async function shiftDlg(){if(SH&&QS.length){await syncQueue(true);if(QS.length){alert('ยังมีบิลรอส่ง '+QS.length+' รายการ กรุณารอให้ส่งเสร็จก่อนปิดรอบขาย');return}}const o=await api('getShift',T);SH=o.open;updShift();
 if(!o.open){modal(`<h3 style="margin:0">เปิดรอบขาย</h3><input id="sh1" type="number" inputmode="decimal" placeholder="เงินตั้งต้นในลิ้นชัก" value="0"><button class="p" id="shok">เปิดรอบขาย</button><button class="g" onclick="close_()">ยกเลิก</button>`);
 $('shok').onclick=async()=>{SH=await api('openShift',T,$('sh1').value||0);updShift();close_();toast('เปิดรอบขายแล้ว')};return}
 modal(`<h3 style="margin:0">ปิดรอบขาย</h3><small style="color:var(--mut)">เปิดโดย ${esc(o.open.user)} เมื่อ ${o.open.time}</small>
