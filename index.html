@@ -62,6 +62,15 @@ button:active{transform:scale(.94);filter:brightness(.85)}button:disabled{opacit
 .tabs{display:flex;gap:6px;margin:0 0 12px;overflow:auto}.tabs button{background:#fff;color:var(--ink);border:1px solid var(--line);white-space:nowrap}.tabs button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 .up{color:#16a34a}.dn{color:#c0392b}.stats .box small{display:block;font-size:12px;color:var(--mut)}.stats .box small.up{color:#16a34a}.stats .box small.dn{color:#c0392b}
 .mix{display:flex;height:14px;border-radius:99px;overflow:hidden;background:#e8eeed}.mix i{display:block;height:100%}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+#doc{display:none}
+.fd{background:#fff;padding:26px 30px;border:1px solid var(--line);border-radius:14px;font-size:14px;color:#111}
+.fd h1{text-align:center;margin:0 0 10px;font-size:26px;letter-spacing:.3px}.fd .co{margin-bottom:12px;line-height:1.5}.fd .co b{font-size:17px}
+.fd .meta{display:flex;justify-content:space-between;gap:24px;margin:10px 0 16px;padding:10px 0;border-top:1px solid #14262b;border-bottom:1px solid #d9e2e1}
+.fd .meta>div>div{display:flex;gap:14px;padding:2px 0}.fd .meta span{min-width:112px;color:#555}.fd .mr span{min-width:140px}.fd .mr b{min-width:110px;text-align:right}
+.ft{width:100%;border-collapse:collapse;margin-bottom:14px}.ft th{background:#14262b;color:#fff;padding:8px 10px;text-align:left;font-weight:600}.ft th.n,.ft td.n{text-align:right;font-variant-numeric:tabular-nums}
+.ft td{padding:8px 10px;border-bottom:1px solid #d9e2e1}.ft tbody tr:nth-child(even){background:#f4f7f6}.ft tfoot td{font-weight:800;background:#eef2f1;border-top:2px solid #14262b;border-bottom:2px solid #14262b}
+.ft.ps{width:60%}.fd .nt{color:#555;font-size:12px}.fd .sg{display:flex;justify-content:space-around;margin-top:46px}
+@media print{body.pd>*{display:none!important}body.pd>#doc{display:block!important}#doc .fd{border:0;padding:0;border-radius:0}.ft th,.ft tfoot td,.ft tbody tr:nth-child(even){-webkit-print-color-adjust:exact;print-color-adjust:exact}.ft thead{display:table-header-group}.ft tfoot{display:table-row-group}.ft tr{break-inside:avoid}}
 </style></head><body>
 <div id="login"><img id="lg0" onerror="fixImg(this)" class="hide" style="max-height:90px;max-width:100%;margin:auto"><h1 id="sn0">🍜 POS</h1><input id="u" placeholder="ชื่อผู้ใช้"><input id="p" type="password" placeholder="รหัสผ่าน"><button class="p" onclick="doLogin()">เข้าสู่ระบบ</button><small id="le" style="color:var(--red)"></small><button class="g hide" id="offb" onclick="offlineStart()"></button></div>
 <div id="app" class="hide">
@@ -76,7 +85,7 @@ button:active{transform:scale(.94);filter:brightness(.85)}button:disabled{opacit
 <div class="row"><span>ยอดสุทธิ</span><span class="tot" id="tot">0</span></div>
 <div class="row"><button class="g" onclick="cart=[];bdText='';render()">ล้าง</button><button class="g" onclick="freeDlg()">🎟 แจกฟรี</button><button class="p" style="flex:1" onclick="pay()">ชำระเงิน</button></div></div></div>
 <div id="dash" class="page hide"></div><div id="bills" class="page hide"></div><div id="report" class="page hide"></div><div id="set" class="page hide"></div></div>
-<div id="rc"></div><div id="busy" class="hide"><i></i></div><div id="toast"></div><div id="md" class="modal hide"><div id="mb"></div></div>
+<div id="rc"></div><div id="doc"></div><div id="busy" class="hide"><i></i></div><div id="toast"></div><div id="md" class="modal hide"><div id="mb"></div></div>
 <script>
 let EV=[],q='',HC=0,CL=[],ot='dine',BK={},LN={},LON=false,CR=false,RR=[],AR=[],SH,T,ME,PR=[],ST={},cart=[],bdText='',cat='ทั้งหมด';
 const $=id=>document.getElementById(id),fm=n=>Number(n||0).toLocaleString('th-TH',{maximumFractionDigits:2}),
@@ -288,13 +297,13 @@ const pg=ticketList(it.map(x=>({...x,disc:0})),r.id,r.time,n);$('rc').innerHTML=
 // ---- report
 const today=()=>new Date(Date.now()+7*36e5).toISOString().slice(0,10);
 function showReport(){$('report').innerHTML=`<div class="box row" style="align-items:center"><select id="evs" onchange="pickEv()" style="max-width:240px"><option value="">📅 เลือกอีเวนต์</option>${EV.slice().sort((a,b)=>String(b.from).localeCompare(String(a.from))).map(e=>`<option value="${e.id}">${esc(e.name)} (${esc(e.from)} – ${esc(e.to)})</option>`).join('')}</select><input type="date" id="f" value="${today()}"><input type="date" id="t" value="${today()}"><button class="p" onclick="runReport()">ดูรายงาน</button><button class="g" onclick="exp('xlsx')">Excel</button><button class="g" onclick="exp('pdf')">PDF</button><button class="g" onclick="repLine()">ส่ง LINE</button></div><div id="rr"></div>`;runReport()}
-async function runReport(){const d=await api('getReport',T,$('f').value,$('t').value),S=d.sales,I=d.items;
+async function runReport(){const d=await api('getReport',T,$('f').value,$('t').value),S=d.sales,I=d.items;LASTD={d,f:$('f').value,t:$('t').value};
 const sum=(a,f)=>a.reduce((x,y)=>x+Number(f(y)||0),0),rev=sum(S,s=>s.total),cost=sum(I,i=>i.qty*i.cost),by={},pp={};
 S.forEach(s=>{(by[s.method]=by[s.method]||{n:0,t:0}).n++;by[s.method].t+=Number(s.total)});
 const sm={};S.forEach(s=>sm[s.id]=s.method);const cp={};I.filter(i=>i.kind==='coupon').forEach(i=>{const o=cp[i.name]=cp[i.name]||{sq:0,st:0,fq:0};if(sm[i.saleId]==='free')o.fq+=+i.qty;else{o.sq+=+i.qty;o.st+=i.qty*i.price-i.discount}});const fq={};I.forEach(i=>fq[i.saleId]=(fq[i.saleId]||0)+ +i.qty);const pm={};
 I.forEach(i=>{const m=sm[i.saleId],o2=(pm[i.name]=pm[i.name]||{})[m]=(pm[i.name][m]||{q:0,t:0});o2.q+=+i.qty;o2.t+=i.qty*i.price-i.discount});
 I.forEach(i=>{const o=pp[i.name]=pp[i.name]||{q:0,t:0};o.q+=+i.qty;o.t+=i.qty*i.price-i.discount});
-$('rr').innerHTML=`<div class="tabs" id="rtabs"><button data-p="0" onclick="rtab(0)">สรุป</button><button data-p="1" onclick="rtab(1)">ช่วงเวลา</button><button data-p="2" onclick="rtab(2)">สินค้า</button><button data-p="3" onclick="rtab(3)">บิล</button><button data-p="4" onclick="rtab(4)">ปิดรอบ</button></div>
+$('rr').innerHTML=`<div class="tabs" id="rtabs"><button data-p="0" onclick="rtab(0)">สรุป</button><button data-p="1" onclick="rtab(1)">ช่วงเวลา</button><button data-p="2" onclick="rtab(2)">สินค้า</button><button data-p="3" onclick="rtab(3)">บิล</button><button data-p="4" onclick="rtab(4)">ปิดรอบ</button><button data-p="5" onclick="rtab(5)">📄 เอกสารทางการ</button></div>
 <div class="rp" data-p="0"><div class="stats"><div class="box">บิลที่ยกเลิก<b>${d.voids}</b></div><div class="box">ยอดขาย<b>฿${fm(rev)}</b></div><div class="box">จำนวนบิล<b>${S.length}</b></div>${ME.role==='admin'?`<div class="box">ต้นทุน<b>฿${fm(cost)}</b></div><div class="box">กำไร<b>฿${fm(rev-cost)}</b></div>`:''}</div>
 <div class="box"><h3>ตามประเภทชำระ</h3><table><tr><th>ประเภท<th class="n">บิล<th class="n">ยอด</tr>${Object.entries(by).map(([k,v])=>`<tr><td>${MN[k]||k}<td class="n">${v.n}<td class="n">${fm(v.t)}</tr>`).join('')}</table></div>
 <div class="box"><h3>🎟 คูปองเข้างาน</h3><table><tr><th>ประเภท<th class="n">ขาย (ใบ)<th class="n">ยอดขาย<th class="n">แจกฟรี (ใบ)</tr>${Object.entries(cp).map(([k,v])=>`<tr><td>${esc(k)}<td class="n">${v.sq}<td class="n">${fm(v.st)}<td class="n">${v.fq}</tr>`).join('')||'<tr><td>ไม่มีข้อมูล</tr>'}</table>
@@ -303,7 +312,8 @@ ${S.filter(s=>s.method==='free').length?`<h4>รายการแจกฟร�
 <div class="rp hide" data-p="2">${topCards(I,sm)}<div class="box"><h3>สินค้าแยกตามประเภทชำระ (จำนวน / ยอด)</h3><div style="overflow:auto"><table><tr><th>สินค้า<th class="n">เงินสด<th class="n">QR<th class="n">บัตร<th class="n">แจกฟรี<th class="n">รวม</tr>${Object.entries(pm).sort().map(([k,v])=>{const c=m=>v[m]?`${v[m].q} / ${fm(v[m].t)}`:'-';const q=['cash','qr','card','free'].reduce((a,m)=>a+(v[m]?v[m].q:0),0),t=['cash','qr','card','free'].reduce((a,m)=>a+(v[m]?v[m].t:0),0);return `<tr><td>${esc(k)}<td class="n">${c('cash')}<td class="n">${c('qr')}<td class="n">${c('card')}<td class="n">${v.free?v.free.q:'-'}<td class="n"><b>${q} / ${fm(t)}</b></tr>`}).join('')}</table></div></div>
 <div class="box"><h3>ตามสินค้า</h3><table><tr><th>สินค้า<th class="n">จำนวน<th class="n">ยอด</tr>${Object.entries(pp).sort((a,b)=>b[1].t-a[1].t).map(([k,v])=>`<tr><td>${esc(k)}<td class="n">${v.q}<td class="n">${fm(v.t)}</tr>`).join('')}</table></div></div>
 <div class="rp hide" data-p="3"><div class="box"><h3>รายการบิล</h3><table><tr><th>เลขที่<th>เวลา<th>พนักงาน<th>ชำระ<th class="n">ยอด</tr>${S.map(s=>`<tr><td>${s.id}<td>${String(s.time).slice(11,16)}<td>${esc(s.user)}<td>${MN[s.method]||s.method}<td class="n">${fm(s.total)}</tr>`).join('')}</table></div></div>
-<div class="rp hide" data-p="4"><div class="box"><h3>ประวัติปิดกะ</h3><table><tr><th>เปิด–ปิด<th>บิล<th>โดย<th class="n">ควรมี<th class="n">นับได้<th class="n">ส่วนต่าง</tr>${d.shifts.map(x=>`<tr><td>${String(x.openTime).slice(5,16)} – ${String(x.closeTime).slice(5,16)}<td>${x.firstBill} ถึง ${x.lastBill}<td>${esc(x.user)}<td class="n">${fm(x.expected)}<td class="n">${fm(x.counted)}<td class="n" style="color:${x.diff<0?'var(--red)':'inherit'}">${fm(x.diff)}</tr>`).join('')}</table></div></div>`;rtab(RT)}
+<div class="rp hide" data-p="4"><div class="box"><h3>ประวัติปิดกะ</h3><table><tr><th>เปิด–ปิด<th>บิล<th>โดย<th class="n">ควรมี<th class="n">นับได้<th class="n">ส่วนต่าง</tr>${d.shifts.map(x=>`<tr><td>${String(x.openTime).slice(5,16)} – ${String(x.closeTime).slice(5,16)}<td>${x.firstBill} ถึง ${x.lastBill}<td>${esc(x.user)}<td class="n">${fm(x.expected)}<td class="n">${fm(x.counted)}<td class="n" style="color:${x.diff<0?'var(--red)':'inherit'}">${fm(x.diff)}</tr>`).join('')}</table></div></div>
+<div class="rp hide" data-p="5">${formalPane(d)}</div>`;rtab(RT)}
 let RT=0;
 function rtab(i){RT=i;document.querySelectorAll('#rr .rp').forEach(p=>p.classList.toggle('hide',p.dataset.p!=i));document.querySelectorAll('#rtabs button').forEach(b=>b.classList.toggle('on',b.dataset.p==i))}
 // ---- รายงานเสริม: ช่วงเวลา และสินค้าขายดี (การ์ด)
@@ -315,7 +325,26 @@ function topCards(I,sm){const pp={};I.forEach(i=>{const m=sm[i.saleId];if(!m||m=
 const a=Object.entries(pp);if(!a.length)return'';
 const card=(title,list,key)=>{const mx=list.length?list[0][1][key]||1:1;return `<div class="box"><h3>${title}</h3>${list.map(([k,v],i)=>`<div class="rk"><div class="no n${i+1}">${i+1}</div><div class="nm">${esc(k)}</div><div class="bar"><i style="width:${Math.max(4,v[key]/mx*100)}%"></i></div><div class="vl"><b>${key==='q'?v.q+' ชิ้น':'฿'+fm(v.t)}</b><small>${key==='q'?'฿'+fm(v.t):v.q+' ชิ้น'}</small></div></div>`).join('')}</div>`};
 return `<div class="two">${card('🏆 ขายดีตามจำนวน',[...a].sort((x,y)=>y[1].q-x[1].q).slice(0,5),'q')}${card('💰 ขายดีตามมูลค่า',[...a].sort((x,y)=>y[1].t-x[1].t).slice(0,5),'t')}</div>`}
-// ---- Dashboard: ภาพรวมแบบดูเร็ว (รีเฟรชเองทุก 1 นาที)
+// ---- รายงานสรุปยอดขาย (เอกสารทางการ): พิมพ์ / Excel / PDF
+let LASTD=null;
+const TMON=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+const thD=s=>{const p=String(s).slice(0,10).split('-');return +p[2]+' '+TMON[+p[1]-1]+' '+p[0]},dmy=s=>{const p=String(s).slice(0,10).split('-');return p[2]+'-'+p[1]+'-'+p[0]};
+function docHtml(d,f,t){const S=d.sales.filter(s=>s.method!=='free').slice().sort((a,b)=>String(a.time)<String(b.time)?-1:1),vatOn=ST.vat==='on',r2=x=>Math.round(x*100)/100;
+const L=S.map(s=>{const tot=Number(s.total),v=vatOn?r2(tot*7/107):0;return{id:s.id,dt:s.time,who:(MN[s.method]||s.method)+' / '+s.user,base:r2(tot-v),vat:v,tot}});
+const sm=L.reduce((a,l)=>[a[0]+l.base,a[1]+l.vat,a[2]+l.tot],[0,0,0]),by={};S.forEach(s=>{const o=by[s.method]=by[s.method]||{n:0,t:0};o.n++;o.t+=Number(s.total)});
+const nfree=d.sales.filter(s=>s.method==='free').length,td=today();
+return `<div class="fd"><h1>รายงานสรุปยอดขาย</h1><div class="co"><b>${esc(ST.shopName||'')}</b>${ST.shopAddress?'<br>'+esc(ST.shopAddress).replace(/\n/g,'<br>'):''}${ST.taxId||ST.phone?'<br>'+(ST.taxId?'เลขประจำตัวผู้เสียภาษี '+esc(ST.taxId):'')+(ST.taxId&&ST.phone?' · ':'')+(ST.phone?'โทร '+esc(ST.phone):''):''}</div>
+<div class="meta"><div class="ml"><div><span>ณ วันที่</span><b>${thD(td)}</b></div><div><span>ช่วงเวลา</span><b>${thD(f)}${f!==t?' – '+thD(t):''}</b></div><div><span>จำนวนทั้งหมด</span><b>${L.length} เอกสาร</b></div></div>
+<div class="mr"><div><span>ยอดรวมทั้งสิ้น</span><b>${f2(sm[2])}</b></div><div><span>ภาษีมูลค่าเพิ่ม</span><b>${vatOn?f2(sm[1]):'-'}</b></div><div><span>ยอดรวมก่อนภาษี</span><b>${f2(sm[0])}</b></div></div></div>
+<table class="ft"><thead><tr><th>เลขที่เอกสาร<th>วันที่<th>ประเภทชำระ / พนักงาน<th class="n">มูลค่า<th class="n">ภาษีมูลค่าเพิ่ม<th class="n">ยอดรวมสุทธิ</tr></thead><tbody>${L.map(l=>`<tr><td>${esc(l.id)}<td>${dmy(l.dt)}<td>${esc(l.who)}<td class="n">${f2(l.base)}<td class="n">${vatOn?f2(l.vat):'-'}<td class="n">${f2(l.tot)}</tr>`).join('')||'<tr><td colspan="6" style="text-align:center;color:#777">ไม่มีรายการในช่วงเวลานี้</tr>'}</tbody><tfoot><tr><td colspan="3">รวมทั้งสิ้น<td class="n">${f2(sm[0])}<td class="n">${vatOn?f2(sm[1]):'-'}<td class="n">${f2(sm[2])}</tr></tfoot></table>
+<table class="ft ps"><thead><tr><th>สรุปตามประเภทชำระ<th class="n">จำนวนเอกสาร<th class="n">ยอดรวม</tr></thead><tbody>${Object.entries(by).map(([k,v])=>`<tr><td>${MN[k]||k}<td class="n">${v.n}<td class="n">${f2(v.t)}</tr>`).join('')}</tbody></table>
+<p class="nt">หมายเหตุ: ไม่รวมบิลที่ยกเลิก ${d.voids} รายการ${nfree?' และบิลแจกฟรี '+nfree+' รายการ':''}${vatOn?' · ภาษีมูลค่าเพิ่ม 7% รวมอยู่ในราคาขายแล้ว':''}</p>
+<div class="sg"><div>ผู้จัดทำ ______________________</div><div>ผู้ตรวจสอบ ______________________</div></div></div>`}
+function formalPane(d){return `<div class="row" style="justify-content:flex-start;gap:8px;margin-bottom:10px"><button class="p" onclick="printDoc()">🖨 พิมพ์รายงาน</button><button class="g" onclick="expDoc('xlsx')">Excel (ทางการ)</button><button class="g" onclick="expDoc('pdf')">PDF</button></div>`+docHtml(d,$('f').value,$('t').value)}
+function printDoc(){if(!LASTD)return;$('doc').innerHTML=docHtml(LASTD.d,LASTD.f,LASTD.t);document.body.classList.add('pd');const done=()=>{document.body.classList.remove('pd');removeEventListener('afterprint',done)};addEventListener('afterprint',done);setTimeout(()=>window.print(),50);setTimeout(done,180000)}
+async function expDoc(fmt){const f=LASTD?LASTD.f:$('f').value,t=LASTD?LASTD.t:$('t').value,r=await api('exportSalesDoc',T,f,t,fmt);
+modal(`<h3 style="margin:0">ไฟล์พร้อมแล้ว</h3><div style="word-break:break-all">${esc(r.name)}</div><a href="${esc(r.url)}" target="_blank" rel="noopener"><button class="p" style="width:100%">เปิดไฟล์ / ดาวน์โหลด</button></a><small style="color:var(--mut)">ไฟล์ถูกเก็บไว้ในโฟลเดอร์ POS Reports บน Google Drive ด้วย</small><button class="g" onclick="close_()">ปิด</button>`)}
+// ---- Dashboard: ภาพรวมแบบดูเร็ว (รีเฟรชเองทุก 5 นาที)
 let DS='today';
 function addDays(s,n){const d=new Date(s+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)}
 function kpi(d){const ok=d.sales.filter(s=>s.method!=='free'),rev=ok.reduce((a,s)=>a+Number(s.total),0),sm={},by={};d.sales.forEach(s=>{sm[s.id]=s.method;if(s.method!=='free')by[s.method]=(by[s.method]||0)+Number(s.total)});
@@ -330,12 +359,12 @@ let d,c,sh;try{[d,c,sh]=await Promise.all([g(f,t),cf?g(cf,ct):Promise.resolve(nu
 const k=kpi(d),p=c?kpi(c):null,adm=ME.role==='admin',mt=['cash','qr','card'],tot=mt.reduce((a,m)=>a+(k.by[m]||0),0)||1,col={cash:'#0f766e',qr:'#2563eb',card:'#b45309'};
 const sm=k.sm,multi=f!==t,now=new Date(Date.now()+7*36e5).toISOString().slice(11,16);
 $('dash').innerHTML=`<div class="row" style="align-items:center;margin-bottom:6px"><h2 style="margin:0">Dashboard · ${esc(lab)}</h2><div><select id="dsc" onchange="DS=this.value;showDash()" style="width:auto"><option value="today" ${DS==='today'?'selected':''}>วันนี้</option><option value="week" ${DS==='week'?'selected':''}>7 วันล่าสุด</option>${EV.slice().sort((a,b)=>String(b.from).localeCompare(String(a.from))).map(e=>`<option value="${e.id}" ${DS===e.id?'selected':''}>${esc(e.name)}</option>`).join('')}</select> <button class="g" onclick="showDash()">⟳</button></div></div>
-<small style="color:var(--mut)">ช่วง ${f}${f!==t?' – '+t:''} · อัปเดต ${now} · รีเฟรชเองทุก 1 นาที</small>
+<small style="color:var(--mut)">ช่วง ${f}${f!==t?' – '+t:''} · อัปเดต ${now} · รีเฟรชเองทุก 5 นาที</small>
 <div class="stats" style="margin-top:10px"><div class="box">ยอดขาย<b>฿${fm(k.rev)}</b>${dl(k.rev,p&&p.rev)}</div><div class="box">จำนวนบิล<b>${k.n}</b>${dl(k.n,p&&p.n)}</div><div class="box">เฉลี่ยต่อบิล<b>฿${fm(k.avg)}</b>${dl(k.avg,p&&p.avg)}</div><div class="box">จำนวนชิ้น<b>${k.qty}</b>${dl(k.qty,p&&p.qty)}</div><div class="box">🎟 คูปอง<b>${k.cs}</b><small>แจกฟรี ${k.cf} ใบ</small></div>${adm?`<div class="box">กำไร<b>฿${fm(k.rev-k.cost)}</b><small>ต้นทุน ฿${fm(k.cost)}</small></div>`:''}</div>
 <div class="box"><h3>สถานะ</h3><div>${sh&&sh.open?`<span class="tag" style="background:#16a34a">● รอบเปิดอยู่</span> ${esc(sh.open.user)} ตั้งแต่ ${String(sh.open.time).slice(11,16)} · ${sh.bills} บิล · ฿${fm(sh.total)}`:'<span class="tag">รอบยังไม่เปิด</span>'}${QS.length?` · <span class="tag" style="background:#b45309">บิลรอส่ง ${QS.length}</span>`:''}</div></div>
 <div class="box"><h3>ประเภทชำระ</h3><div class="mix">${mt.map(m=>`<i style="width:${(k.by[m]||0)/tot*100}%;background:${col[m]}"></i>`).join('')}</div><div class="row" style="margin-top:8px;font-size:14px">${mt.map(m=>`<span><span class="dot" style="background:${col[m]}"></span>${MN[m]} ฿${fm(k.by[m]||0)} (${Math.round((k.by[m]||0)/tot*100)}%)</span>`).join('')}</div></div>
 ${hourBox(d.sales,multi)}${topCards(d.items,sm)}`}
-setInterval(()=>{if(!$('dash').classList.contains('hide')&&document.visibilityState==='visible'&&navigator.onLine)showDash(true)},60000);
+setInterval(()=>{if(!$('dash').classList.contains('hide')&&document.visibilityState==='visible'&&navigator.onLine)showDash(true)},300000);
 // ---- อีเวนต์
 function editEv(id){const e=EV.find(x=>x.id===id)||{};modal(`<h3 style="margin:0">${id?'แก้ไข':'เพิ่ม'}อีเวนต์</h3><input id="ev1" placeholder="ชื่องาน เช่น งานเลี้ยงปีใหม่" value="${esc(e.name)}"><label style="font-size:13px">วันที่เริ่ม<input id="ev2" type="date" value="${esc(e.from)}"></label><label style="font-size:13px">วันที่สิ้นสุด<input id="ev3" type="date" value="${esc(e.to)}"></label><button class="p" id="evs_">บันทึก</button><button class="g" onclick="close_()">ยกเลิก</button>`);
 $('evs_').onclick=async()=>{await api('saveEvent',T,{id:id||'',name:$('ev1').value.trim(),from:$('ev2').value,to:$('ev3').value});close_();await load();showSet();toast('บันทึกอีเวนต์แล้ว')}}
